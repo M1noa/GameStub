@@ -134,9 +134,18 @@ struct ConfigView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("GameStub")
                 .font(.title2).bold()
-            Text("Proxy any executable through macOS Game Mode. Configure the target, then point your launcher at:\n\(launcherPath).")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text("Proxy any executable through macOS Game Mode. Configure the target, then point your launcher at:")
+
+            HStack {
+                Text(launcherPath)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .foregroundStyle(.secondary)
+                Button("Copy path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(launcherPath, forType: .string)
+                }
+            }
 
             HStack {
                 TextField("Target executable (e.g. /path/to/java)", text: $model.targetExecutable)
