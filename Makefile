@@ -19,10 +19,12 @@ SIGN_IDENTITY ?=
 NOTARY_PROFILE ?=
 ENTITLEMENTS ?= Packaging/GameStub.entitlements
 
+LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+
 SWIFT_DEFINES ?=
 SWIFT_FLAGS := $(foreach d,$(SWIFT_DEFINES),-Xswiftc -D -Xswiftc $(d))
 
-.PHONY: all build bundle clean sign notarize zip release
+.PHONY: all build bundle register install clean sign notarize zip release
 
 all: bundle
 
@@ -54,6 +56,15 @@ sign: bundle
 		--entitlements "$(ENTITLEMENTS)" \
 		"$(APP_DIR)"
 	codesign --verify --deep --strict --verbose=4 "$(APP_DIR)"
+
+register: bundle
+	@$(LSREGISTER) -f "$(APP_DIR)"
+
+install: bundle register
+	rm -rf "/Applications/$(APP_NAME).app"
+	ditto "$(APP_DIR)" "/Applications/$(APP_NAME).app"
+	$(LSREGISTER) -f "/Applications/$(APP_NAME).app"
+	@echo "Installed to /Applications/$(APP_NAME).app"
 
 zip: sign
 	rm -f "$(ZIP_PATH)"
