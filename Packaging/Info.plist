@@ -16,6 +16,12 @@
 	<true/>
 	<key>CFBundleExecutable</key>
 	<string>runner</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>The game process is requesting microphone permission.</string>
 </dict>

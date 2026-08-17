@@ -40,6 +40,7 @@ bundle: build
 	mkdir -p "$(MACOS_DIR)"
 
 	cp "$(INFO_PLIST)" "$(CONTENTS_DIR)/Info.plist"
+	cp Packaging/PkgInfo "$(CONTENTS_DIR)/PkgInfo"
 
 	cp "$(RUNNER_BIN)" "$(MACOS_DIR)/runner"
 	chmod +x "$(MACOS_DIR)/runner"
