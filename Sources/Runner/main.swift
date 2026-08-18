@@ -211,9 +211,11 @@ final class GUIApplicationDelegate: NSObject, NSApplicationDelegate {
         )
         window.title = "GameStub"
         window.contentView = NSHostingView(rootView: ConfigView())
-        window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        DispatchQueue.main.async {
+            window.center()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -335,12 +337,6 @@ func handlePipe(_ pipe: Pipe, to sockfd: Int32, error: Bool, queue: DispatchQueu
     }
 }
 
-class ApplicationDelegate: NSObject, NSApplicationDelegate {
-    func applicationWillFinishLaunching(_ notification: Notification) {
-        launch()
-    }
-}
-
 guard let javaArguments, !javaArguments.isEmpty else {
     exit(1)
 }
@@ -383,7 +379,5 @@ if holder {
 
     dispatchMain()
 } else {
-    let delegate = ApplicationDelegate()
-    NSApplication.shared.delegate = delegate
-    NSApplication.shared.run()
+    launch()
 }
