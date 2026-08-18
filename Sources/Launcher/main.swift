@@ -180,69 +180,73 @@ func registerWithLaunchServices(bundleURL: URL) {
 }
 
 func launchHolder(retriesRemaining: Int) {
-    let configuration: NSWorkspace.OpenConfiguration = .init()
-    configuration.createsNewApplicationInstance = true
-    configuration.activates = false
-    configuration.arguments = runnerArguments
+    let process: Process = .init()
+    process.executableURL = appBundleURL.appending(path: "Contents/MacOS/runner")
+    process.arguments = runnerArguments
+    process.currentDirectoryURL = .init(filePath: FileManager.default.currentDirectoryPath)
 
-    NSWorkspace.shared.openApplication(at: appBundleURL, configuration: configuration) { application, error in
-        if let error {
-            let nsError = error as NSError
-            log("Failed to launch holder: domain=\(nsError.domain) code=\(nsError.code) \(nsError.localizedDescription)", error: true)
-            cleanup(socketPath, serverSocket)
-            exit(EXIT_FAILURE)
-        }
-        guard let application else {
-            log("openApplication reported success but returned no NSRunningApplication", error: true)
-            cleanup(socketPath, serverSocket)
-            exit(EXIT_FAILURE)
-        }
-        let pid: Int32 = application.processIdentifier
-        guard pid > 0 else {
-            if retriesRemaining > 0 {
-                log("LaunchServices returned pid=\(pid); re-registering bundle and retrying", error: true)
-                registerWithLaunchServices(bundleURL: appBundleURL)
-                launchHolder(retriesRemaining: retriesRemaining - 1)
-            } else {
-                log("GameStub.app could not be launched. It is likely not registered with LaunchServices — run `make install` (installs to /Applications) or `make register`.", error: true)
-                cleanup(socketPath, serverSocket)
-                exit(EXIT_FAILURE)
-            }
+    let pipe = Pipe()
+    process.standardOutput = pipe
+    process.standardError = pipe
+
+    do {
+        try process.run()
+    } catch {
+        log("Failed to launch holder: \(error.localizedDescription)", error: true)
+        cleanup(socketPath, serverSocket)
+        exit(EXIT_FAILURE)
+    }
+
+    let pid = process.processIdentifier
+    guard pid > 0 else {
+        if retriesRemaining > 0 {
+            log("Holder process has invalid pid=\(pid); re-registering bundle and retrying", error: true)
+            registerWithLaunchServices(bundleURL: appBundleURL)
+            launchHolder(retriesRemaining: retriesRemaining - 1)
             return
-        }
-        log("Application launched successfully (pid=\(pid))")
-
-        Task { @MainActor in
-            signal(SIGTERM, SIG_IGN)
-            signal(SIGINT, SIG_IGN)
-
-            let handler: () -> Void = {
-                if application.isTerminated { return }
-                kill(pid, SIGTERM)
-                cleanup(socketPath, serverSocket)
-                exit(0)
-            }
-
-            let term: DispatchSourceSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-            term.setEventHandler(handler: handler)
-            term.resume()
-            termSource = term
-
-            let intr: DispatchSourceSignal = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
-            intr.setEventHandler(handler: handler)
-            intr.resume()
-            intSource = intr
-            log("SIGTERM/SIGINT handlers registered")
-        }
-
-        DispatchQueue.global(qos: .background).async {
-            let exitCode = startSocket()
-            DispatchQueue.main.async {
-                cleanup(socketPath, serverSocket)
-                exit(exitCode)
-            }
+        } else {
+            log("Holder process has invalid pid", error: true)
+            cleanup(socketPath, serverSocket)
+            exit(EXIT_FAILURE)
         }
     }
+
+log("Holder launched successfully (pid=\(pid))")
+
+    Task { @MainActor in
+        signal(SIGTERM, SIG_IGN)
+        signal(SIGINT, SIG_IGN)
+
+        let handler: () -> Void = {
+            if process.isRunning {
+                kill(pid, SIGTERM)
+            }
+            cleanup(socketPath, serverSocket)
+            exit(0)
+        }
+
+        let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        term.setEventHandler(handler: handler)
+        term.resume()
+        termSource = term
+
+        let intr = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+        intr.setEventHandler(handler: handler)
+        intr.resume()
+        intSource = intr
+
+        log("SIGTERM/SIGINT handlers registered")
+    }
+
+    DispatchQueue.global(qos: .background).async {
+        let exitCode = startSocket()
+        Task { @MainActor in
+            cleanup(socketPath, serverSocket)
+            exit(exitCode)
+        }
+    }
+
+    dispatchMain()
 }
 
 var termSource: DispatchSourceSignal?
